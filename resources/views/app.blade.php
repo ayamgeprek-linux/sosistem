@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>Stock Opname</title>
+    @vite('resources/js/app.jsx')
+    <script>
+        window.__INITIAL_DATA__ = {
+            users: @json($users ?? [])
+        };
+    </script>
+</head>
+<body>
+    <div id="app"></div>
+</body>
+</html>
