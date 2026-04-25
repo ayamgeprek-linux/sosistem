@@ -41,55 +41,74 @@ export default function Login({ users }) {
     const userList = users && users.length > 0 ? users : [];
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-8 w-full max-w-md">
-                <h1 className="text-3xl font-bold text-white text-center mb-2">📦 Stock Opname</h1>
-                <p className="text-white/60 text-center mb-6">Sistem Opname Modern</p>
-                
-                {error && (
-                    <div className="bg-red-500/20 border border-red-500 text-red-200 rounded-xl p-3 mb-4 text-center text-sm">
-                        {error}
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 to-gray-200 p-4">
+            <div className="w-full max-w-md">
+                {/* Logo & Header */}
+                <div className="text-center mb-8">
+                    <div className="w-16 h-16 bg-gradient-to-br from-indigo-600 to-emerald-500 rounded-2xl flex items-center justify-center mx-auto shadow-lg">
+                        <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        </svg>
                     </div>
-                )}
-                
-                <form onSubmit={handleSubmit}>
-                    <div className="mb-4">
-                        <select
-                            className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20 focus:outline-none focus:border-purple-500"
-                            value={userId}
-                            onChange={(e) => setUserId(e.target.value)}
-                            required
+                    <h1 className="text-2xl font-bold text-slate-800 mt-4">Stock Opname</h1>
+                    <p className="text-slate-500 text-sm mt-1">Sistem Manajemen Stok Terintegrasi</p>
+                </div>
+
+                {/* Form Card */}
+                <div className="bg-white/80 backdrop-blur-lg rounded-2xl shadow-xl p-8 border border-white/20">
+                    {error && (
+                        <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl p-3 mb-6 text-sm text-center">
+                            {error}
+                        </div>
+                    )}
+                    
+                    <form onSubmit={handleSubmit}>
+                        <div className="mb-5">
+                            <label className="block text-slate-700 text-sm font-medium mb-2">
+                                Pilih Karyawan
+                            </label>
+                            <select
+                                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                                value={userId}
+                                onChange={(e) => setUserId(e.target.value)}
+                                required
+                            >
+                                <option value="">-- Pilih Karyawan --</option>
+                                {userList.map(user => (
+                                    <option key={user.id} value={user.id}>
+                                        {user.name} • {user.role === 'owner' ? 'Owner' : 'Staff'}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        
+                        <div className="mb-6">
+                            <label className="block text-slate-700 text-sm font-medium mb-2">
+                                PIN Akses
+                            </label>
+                            <input
+                                type="password"
+                                placeholder="Masukkan PIN Anda"
+                                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
+                                value={pin}
+                                onChange={(e) => setPin(e.target.value)}
+                                required
+                            />
+                        </div>
+                        
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 text-white font-semibold hover:from-indigo-700 hover:to-indigo-800 transition shadow-md disabled:opacity-50"
                         >
-                            <option value="">Pilih Crew</option>
-                            {userList.map(user => (
-                                <option key={user.id} value={user.id}>
-                                    {user.name} - {user.role === 'owner' ? '👑 Owner' : '👤 Crew'}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                            {loading ? 'Memproses...' : 'Masuk'}
+                        </button>
+                    </form>
                     
-                    <div className="mb-6">
-                        <input
-                            type="password"
-                            placeholder="PIN (1234)"
-                            className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20 focus:outline-none focus:border-purple-500"
-                            value={pin}
-                            onChange={(e) => setPin(e.target.value)}
-                            required
-                        />
-                    </div>
-                    
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold hover:scale-105 transition disabled:opacity-50"
-                    >
-                        {loading ? '⏳ Memproses...' : '🚀 Mulai Opname'}
-                    </button>
-                </form>
-                
-                <p className="text-white/40 text-center text-xs mt-4">Demo PIN: 1234</p>
+                    <p className="text-slate-400 text-center text-xs mt-6">
+                        PIN demo: 1234 untuk semua akun
+                    </p>
+                </div>
             </div>
         </div>
     );

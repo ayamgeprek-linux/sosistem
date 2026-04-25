@@ -5,6 +5,7 @@ import OwnerDashboard from './Pages/owner/Dashboard';
 import OwnerProducts from './Pages/owner/Products';
 import OwnerUpload from './Pages/owner/Upload';
 import OwnerReports from './Pages/owner/Reports';
+import OwnerStatistics from './Pages/owner/statistics';
 import CrewScan from './Pages/crew/Scan';
 import './index.css';
 
@@ -25,6 +26,9 @@ function App() {
     }
     if (path === '/owner/reports') {
         return React.createElement(OwnerReports);
+    }
+    if (path === '/owner/statistics') {
+        return React.createElement(OwnerStatistics);
     }
     
     // Crew routes

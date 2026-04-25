@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 export default function OwnerUpload() {
     const [file, setFile] = useState(null);
     const [uploading, setUploading] = useState(false);
+    const [result, setResult] = useState(null);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -12,6 +13,7 @@ export default function OwnerUpload() {
         }
 
         setUploading(true);
+        setResult(null);
         const formData = new FormData();
         formData.append('file', file);
 
@@ -25,11 +27,13 @@ export default function OwnerUpload() {
             });
             const data = await response.json();
             if (data.success) {
-                alert(`Berhasil import ${data.count} barang!`);
+                setResult({ success: true, count: data.count });
                 setFile(null);
+            } else {
+                setResult({ success: false, error: data.error });
             }
         } catch (error) {
-            alert('Gagal upload file!');
+            setResult({ success: false, error: 'Gagal upload file!' });
         } finally {
             setUploading(false);
         }
@@ -53,65 +57,134 @@ export default function OwnerUpload() {
     };
 
     return (
-        <div className="min-h-screen p-4">
-            <div className="max-w-2xl mx-auto">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-purple-200 bg-clip-text text-transparent">📤 Upload Data Barang</h1>
-                        <p className="text-white/60">Import data barang dari file Excel</p>
+        <div className="min-h-screen bg-slate-100">
+            {/* Navbar */}
+            <nav className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-10">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex justify-between h-16">
+                        <div className="flex items-center">
+                            <button onClick={() => window.location.href = '/owner/dashboard'} className="mr-4 text-slate-400 hover:text-slate-600">
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                                </svg>
+                            </button>
+                            <svg className="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            </svg>
+                            <span className="ml-2 text-xl font-semibold text-slate-800">Import Data</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <span className="text-sm text-slate-600">Owner</span>
+                            <button onClick={handleLogout} className="px-4 py-2 text-sm text-slate-600 hover:text-red-600 transition">
+                                Keluar
+                            </button>
+                        </div>
                     </div>
-                    <button onClick={handleLogout} className="px-6 py-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition">
-                        🚪 Logout
-                    </button>
+                </div>
+            </nav>
+
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                {/* Header */}
+                <div className="mb-6">
+                    <h1 className="text-2xl font-bold text-slate-800">Import Data Produk</h1>
+                    <p className="text-slate-500 mt-1">Import data barang dari file Excel (.xlsx, .xls)</p>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-6">
-                    {/* Template Info */}
-                    <div className="bg-blue-500/20 rounded-xl p-4 mb-6">
-                        <p className="text-blue-300 text-sm font-medium mb-2">📌 Template Excel:</p>
-                        <table className="text-blue-300/80 text-xs w-full">
+                {/* Template Card */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                    <div className="flex items-center justify-between mb-4">
+                        <div>
+                            <h3 className="text-lg font-semibold text-slate-800">Template Excel</h3>
+                            <p className="text-slate-500 text-sm mt-1">Gunakan template berikut untuk import data</p>
+                        </div>
+                        <button onClick={downloadTemplate} className="px-4 py-2 border border-indigo-200 text-indigo-600 rounded-lg hover:bg-indigo-50 transition flex items-center gap-2">
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Download Template
+                        </button>
+                    </div>
+                    <div className="bg-slate-50 rounded-lg p-4 overflow-x-auto">
+                        <table className="w-full text-sm">
                             <thead>
-                                <tr className="border-b border-blue-400/30">
-                                    <th className="text-left py-1">nama_barang</th>
-                                    <th className="text-left py-1">size</th>
-                                    <th className="text-left py-1">barcode</th>
-                                    <th className="text-left py-1">stock_awal</th>
-                                    <th className="text-left py-1">harga</th>
+                                <tr className="border-b border-gray-200">
+                                    <th className="text-left py-2 text-slate-600 font-medium">nama_barang</th>
+                                    <th className="text-left py-2 text-slate-600 font-medium">size</th>
+                                    <th className="text-left py-2 text-slate-600 font-medium">barcode</th>
+                                    <th className="text-left py-2 text-slate-600 font-medium">stock_awal</th>
+                                    <th className="text-left py-2 text-slate-600 font-medium">harga</th>
                                 </tr>
                             </thead>
                             <tbody>
+                                <tr className="border-b border-gray-100">
+                                    <td className="py-2 text-slate-500">Indomie Goreng</td>
+                                    <td className="py-2 text-slate-500">75g</td>
+                                    <td className="py-2 text-slate-500">899123456</td>
+                                    <td className="py-2 text-slate-500">100</td>
+                                    <td className="py-2 text-slate-500">3500</td>
+                                </tr>
                                 <tr>
-                                    <td className="py-1">Indomie Goreng</td>
-                                    <td className="py-1">75g</td>
-                                    <td className="py-1">899123456</td>
-                                    <td className="py-1">100</td>
-                                    <td className="py-1">3500</td>
+                                    <td className="py-2 text-slate-500">Pepsodent</td>
+                                    <td className="py-2 text-slate-500">160g</td>
+                                    <td className="py-2 text-slate-500">899123457</td>
+                                    <td className="py-2 text-slate-500">50</td>
+                                    <td className="py-2 text-slate-500">12000</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-
-                    <form onSubmit={handleSubmit}>
-                        <div className="mb-6">
-                            <label className="text-white block mb-2">Pilih File Excel (.xlsx, .xls)</label>
-                            <input type="file" accept=".xlsx,.xls" onChange={(e) => setFile(e.target.files[0])} className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" required />
-                        </div>
-
-                        <div className="flex gap-3">
-                            <button type="button" onClick={downloadTemplate} className="px-6 py-3 rounded-xl bg-white/10 text-white hover:bg-white/20 transition">
-                                📥 Download Template
-                            </button>
-                            <button type="submit" disabled={uploading} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold disabled:opacity-50">
-                                {uploading ? '⏳ Mengupload...' : '🚀 Upload & Import'}
-                            </button>
-                        </div>
-                    </form>
                 </div>
 
-                <div className="mt-4 text-center">
-                    <button onClick={() => window.location.href = '/owner/dashboard'} className="text-white/60 hover:text-white">
-                        ← Kembali ke Dashboard
-                    </button>
+                {/* Upload Form */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <form onSubmit={handleSubmit}>
+                        <div className="mb-6">
+                            <label className="block text-slate-700 text-sm font-medium mb-2">
+                                Pilih File Excel
+                            </label>
+                            <div className="border-2 border-dashed border-gray-200 rounded-lg p-6 text-center hover:border-indigo-300 transition">
+                                <input
+                                    type="file"
+                                    accept=".xlsx,.xls"
+                                    onChange={(e) => setFile(e.target.files[0])}
+                                    className="hidden"
+                                    id="fileInput"
+                                />
+                                <label htmlFor="fileInput" className="cursor-pointer">
+                                    <svg className="w-12 h-12 text-slate-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    <p className="text-slate-600">
+                                        {file ? file.name : 'Klik untuk pilih file atau drag & drop'}
+                                    </p>
+                                    <p className="text-slate-400 text-sm mt-1">Support .xlsx, .xls</p>
+                                </label>
+                            </div>
+                        </div>
+
+                        {result && (
+                            <div className={`mb-4 p-3 rounded-lg ${result.success ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                                {result.success ? `✓ Berhasil import ${result.count} barang!` : `✗ ${result.error}`}
+                            </div>
+                        )}
+
+                        <button
+                            type="submit"
+                            disabled={uploading || !file}
+                            className="w-full px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                        >
+                            {uploading ? (
+                                <>
+                                    <svg className="w-5 h-5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                    </svg>
+                                    Memproses...
+                                </>
+                            ) : (
+                                'Upload & Import'
+                            )}
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>

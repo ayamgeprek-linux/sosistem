@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 
 export default function CrewScan() {
-    const [progress, setProgress] = useState(0);
-    const [scannedCount, setScannedCount] = useState(0);
-    const [remainingCount, setRemainingCount] = useState(0);
-    const [totalProducts, setTotalProducts] = useState(0);
+    const [stats, setStats] = useState({
+        scanned: 0,
+        remaining: 0,
+        total: 0,
+        percentage: 0
+    });
     const [recentScans, setRecentScans] = useState([]);
     const [showForm, setShowForm] = useState(false);
     const [currentProduct, setCurrentProduct] = useState(null);
@@ -19,7 +21,6 @@ export default function CrewScan() {
     useEffect(() => {
         loadData();
         initScanner();
-
         return () => {
             if (scannerRef.current?.isScanning) {
                 scannerRef.current.stop();
@@ -29,23 +30,31 @@ export default function CrewScan() {
 
     const loadData = async () => {
         try {
-            const response = await fetch('/api/crew/scan-data', {
+            const response = await fetch('/scan-data', {
                 headers: {
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 },
             });
             const data = await response.json();
-            setProgress(data.progress);
-            setScannedCount(data.scannedCount);
-            setRemainingCount(data.remainingCount);
-            setTotalProducts(data.totalProducts);
-            setRecentScans(data.recentScans);
+            if (data.success) {
+                setStats({
+                    scanned: data.scannedCount || 0,
+                    remaining: data.remainingCount || 0,
+                    total: data.totalProducts || 0,
+                    percentage: data.progress || 0
+                });
+                setRecentScans(data.recentScans || []);
+            }
         } catch (error) {
             console.error('Error loading data:', error);
         }
     };
 
     const initScanner = () => {
+        if (scannerRef.current?.isScanning) {
+            scannerRef.current.stop();
+        }
+        
         scannerRef.current = new Html5Qrcode("scanner");
         const config = { fps: 10, qrbox: { width: 250, height: 250 } };
 
@@ -64,14 +73,16 @@ export default function CrewScan() {
         try {
             const response = await fetch(`/api/product/by-barcode/${barcode}`);
             const data = await response.json();
-            if (data.product) {
+            if (data.success && data.product) {
+                console.log('Product found by barcode:', data.product);
                 showScanForm(data.product);
             } else {
-                alert('Barang tidak ditemukan! Silakan minta Kepala Toko untuk menambahkan.');
+                alert('Barang tidak ditemukan!');
                 initScanner();
             }
         } catch (error) {
             console.error(error);
+            alert('Terjadi kesalahan');
             initScanner();
         }
     };
@@ -84,13 +95,16 @@ export default function CrewScan() {
         try {
             const response = await fetch(`/api/products/search?q=${query}`);
             const data = await response.json();
-            setSearchResults(data.products);
+            console.log('Search results:', data.products);
+            setSearchResults(data.products || []);
         } catch (error) {
             console.error(error);
         }
     };
 
     const showScanForm = (product) => {
+        console.log('Product selected for form:', product);
+        console.log('Product ID:', product._id);
         setCurrentProduct(product);
         setPhysicalStock('');
         setNote('');
@@ -103,6 +117,16 @@ export default function CrewScan() {
             return;
         }
 
+        if (!currentProduct || !currentProduct._id) {
+            alert('Product ID tidak valid!');
+            console.error('Invalid product:', currentProduct);
+            return;
+        }
+
+        console.log('Saving scan with product_id:', currentProduct._id);
+        console.log('Stock physical:', physicalStock);
+        console.log('Note:', note);
+
         setLoading(true);
         try {
             const formData = new FormData();
@@ -110,7 +134,7 @@ export default function CrewScan() {
             formData.append('stock_physical', physicalStock);
             formData.append('note', note);
 
-            const response = await fetch('/api/crew/scan-save', {
+            const response = await fetch('/scan-save', {
                 method: 'POST',
                 headers: {
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
@@ -119,13 +143,38 @@ export default function CrewScan() {
             });
 
             const data = await response.json();
-            if (data.success) {
+            console.log('Response from server:', data);
+
+            if (response.ok && data.success) {
+                // Update stats langsung dari response
+                setStats({
+                    scanned: data.scanned_count,
+                    remaining: data.remaining_count,
+                    total: data.total_products,
+                    percentage: data.progress
+                });
+                
+                // Tambah scan baru ke riwayat
+                const newScan = {
+                    _id: Date.now(),
+                    product: {
+                        name: currentProduct.name,
+                        size: currentProduct.size
+                    },
+                    stock_physical: physicalStock,
+                    note: note,
+                    created_at: new Date().toISOString()
+                };
+                setRecentScans(prev => [newScan, ...prev].slice(0, 10));
+                
                 alert(data.message);
                 closeForm();
-                loadData();
+            } else {
+                alert(data.error || 'Gagal menyimpan!');
             }
         } catch (error) {
-            alert('Gagal menyimpan!');
+            console.error('Error saving scan:', error);
+            alert('Terjadi kesalahan!');
         } finally {
             setLoading(false);
         }
@@ -151,87 +200,191 @@ export default function CrewScan() {
     };
 
     return (
-        <div className="min-h-screen p-4">
-            <div className="max-w-4xl mx-auto">
-                <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-6">
-                    {/* Header */}
-                    <div className="flex justify-between items-center mb-6">
-                        <div>
-                            <h1 className="text-2xl font-bold bg-gradient-to-r from-white to-purple-200 bg-clip-text text-transparent">📷 Scan Barcode</h1>
-                            <p className="text-white/60">Halo, Crew</p>
+        <div className="min-h-screen bg-gray-50">
+            {/* Header */}
+            <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div className="flex justify-between items-center h-16">
+                        <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
+                                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                </svg>
+                            </div>
+                            <span className="text-xl font-semibold text-gray-800">Stock Opname</span>
                         </div>
-                        <button onClick={handleLogout} className="px-6 py-2 rounded-full bg-white/10 text-white hover:bg-white/20 transition">
-                            🚪 Logout
-                        </button>
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div className="mb-6">
-                        <div className="flex justify-between text-white mb-2">
-                            <span>Progress Opname Hari Ini</span>
-                            <span className="font-bold">{progress}%</span>
-                        </div>
-                        <div className="bg-white/20 rounded-full h-3 overflow-hidden">
-                            <div className="bg-gradient-to-r from-indigo-500 to-pink-500 h-full rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
-                        </div>
-                        <div className="flex justify-between mt-2 text-white/60 text-sm">
-                            <span>✅ {scannedCount} barang di-scan</span>
-                            <span>⏳ {remainingCount} barang tersisa</span>
+                        <div className="flex items-center gap-4">
+                            <div className="text-right">
+                                <div className="text-sm font-medium text-gray-800">Staff Operasional</div>
+                                <div className="text-xs text-gray-500">Shift Hari Ini</div>
+                            </div>
+                            <button onClick={handleLogout} className="px-3 py-1.5 text-sm text-gray-600 hover:text-red-600 transition">
+                                Keluar
+                            </button>
                         </div>
                     </div>
+                </div>
+            </header>
 
-                    {/* Scanner Area */}
-                    {!showForm && (
-                        <div className="text-center mb-6">
-                            <div id="scanner" className="w-full max-w-md mx-auto rounded-2xl overflow-hidden shadow-lg bg-black"></div>
-                            <p className="text-white/60 mt-3 text-sm">Arahkan kamera ke barcode</p>
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                {/* Welcome Card */}
+                <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-xl p-6 mb-6 text-white">
+                    <h1 className="text-xl font-bold">Selamat Bekerja</h1>
+                    <p className="text-indigo-100 text-sm mt-1">Lakukan stock opname dengan scan barcode produk</p>
+                </div>
+
+                {/* Stats Card */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <p className="text-gray-500 text-sm">Total Produk</p>
+                                <p className="text-2xl font-bold text-gray-800">{stats.total}</p>
+                            </div>
+                            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                                <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                </svg>
+                            </div>
                         </div>
-                    )}
-
-                    {/* Manual Search */}
-                    {!showForm && (
-                        <div className="mb-6">
-                            <input type="text" placeholder="Atau cari manual (ketik nama barang)..." className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20 focus:outline-none focus:border-purple-500" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); searchProducts(e.target.value); }} />
-                            {searchResults.length > 0 && (
-                                <div className="mt-2 bg-white/5 backdrop-blur-md rounded-xl max-h-60 overflow-y-auto">
-                                    {searchResults.map(product => (
-                                        <div key={product._id} className="p-3 border-b border-white/10 cursor-pointer hover:bg-white/5 transition" onClick={() => showScanForm(product)}>
-                                            <div className="text-white font-medium">{product.name}</div>
-                                            <div className="text-white/50 text-sm">{product.size} | Stok: {product.stock_system}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                    </div>
+                    
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <p className="text-gray-500 text-sm">Sudah Discan</p>
+                                <p className="text-2xl font-bold text-emerald-600">{stats.scanned}</p>
+                            </div>
+                            <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
+                                <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                            </div>
                         </div>
-                    )}
-
-                    {/* Scan Form */}
-                    {showForm && currentProduct && (
-                        <div className="bg-white/5 backdrop-blur-md rounded-xl p-5 mt-4">
-                            <h4 className="text-white font-bold text-lg mb-4">📝 Input Stok Fisik</h4>
-                            <div className="mb-3"><label className="text-white/80 text-sm block mb-1">Nama Barang</label><input type="text" className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" value={currentProduct.name} readOnly /></div>
-                            <div className="mb-3"><label className="text-white/80 text-sm block mb-1">Size</label><input type="text" className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" value={currentProduct.size} readOnly /></div>
-                            <div className="mb-3"><label className="text-white/80 text-sm block mb-1">Stok Sistem</label><input type="text" className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" value={currentProduct.stock_system} readOnly /></div>
-                            <div className="mb-3"><label className="text-white/80 text-sm block mb-1">Stok Fisik *</label><input type="number" className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" value={physicalStock} onChange={(e) => setPhysicalStock(e.target.value)} placeholder="Masukkan jumlah stok fisik" autoFocus /></div>
-                            <div className="mb-4"><label className="text-white/80 text-sm block mb-1">Catatan (opsional)</label><textarea className="w-full px-4 py-3 rounded-xl bg-white/10 text-white border border-white/20" rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Barang rusak, hilang, pindah rak, dll..." /></div>
-                            <div className="flex gap-3"><button onClick={saveScan} disabled={loading} className="flex-1 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold disabled:opacity-50">{loading ? '⏳ Menyimpan...' : '💾 Simpan'}</button><button onClick={closeForm} className="px-6 py-3 rounded-xl bg-white/10 text-white">Batal</button></div>
+                    </div>
+                    
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <p className="text-gray-500 text-sm">Belum Discan</p>
+                                <p className="text-2xl font-bold text-amber-600">{stats.remaining}</p>
+                            </div>
+                            <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
+                                <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
                         </div>
-                    )}
+                    </div>
+                </div>
 
-                    {/* Recent Scans */}
-                    {!showForm && recentScans.length > 0 && (
-                        <div className="mt-6">
-                            <h4 className="text-white font-semibold mb-3">📋 Hasil Scan Terbaru</h4>
-                            <div className="bg-white/5 backdrop-blur-md rounded-xl max-h-80 overflow-y-auto">
-                                {recentScans.map(scan => (
-                                    <div key={scan._id} className="p-3 border-b border-white/10">
-                                        <div className="flex justify-between items-start"><div><div className="text-white font-medium">{scan.product?.name}</div><div className="text-white/50 text-sm">Stok fisik: {scan.stock_physical}</div></div>{scan.note && <div className="text-yellow-400/80 text-xs bg-yellow-400/10 px-2 py-1 rounded-full">📝 {scan.note}</div>}</div>
+                {/* Scanner Card */}
+                {!showForm && (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                        <div className="flex items-center gap-2 mb-4">
+                            <div className="w-1 h-6 bg-indigo-600 rounded-full"></div>
+                            <h2 className="text-lg font-semibold text-gray-800">Scan Barcode</h2>
+                        </div>
+                        <div className="text-center">
+                            <div id="scanner" className="w-full max-w-sm mx-auto rounded-xl overflow-hidden shadow-lg bg-black"></div>
+                            <p className="text-gray-500 mt-4 text-sm">Arahkan kamera ke barcode produk</p>
+                        </div>
+                    </div>
+                )}
+
+                {/* Manual Search */}
+                {!showForm && (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                        <div className="flex items-center gap-2 mb-4">
+                            <div className="w-1 h-6 bg-gray-400 rounded-full"></div>
+                            <h2 className="text-lg font-semibold text-gray-800">Cari Manual</h2>
+                        </div>
+                        <input
+                            type="text"
+                            placeholder="Ketik nama atau barcode produk..."
+                            className="w-full px-4 py-2.5 rounded-lg bg-gray-50 border border-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                            value={searchQuery}
+                            onChange={(e) => { setSearchQuery(e.target.value); searchProducts(e.target.value); }}
+                        />
+                        {searchResults.length > 0 && (
+                            <div className="mt-3 border border-gray-100 rounded-lg overflow-hidden">
+                                {searchResults.map(product => (
+                                    <div key={product._id} className="p-3 border-b border-gray-100 cursor-pointer hover:bg-gray-50 transition" onClick={() => showScanForm(product)}>
+                                        <div className="font-medium text-gray-800">{product.name}</div>
+                                        <div className="text-sm text-gray-500">{product.size} | Stok: {product.stock_system}</div>
                                     </div>
                                 ))}
                             </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Scan Form */}
+                {showForm && currentProduct && (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                        <div className="flex items-center gap-2 mb-4">
+                            <div className="w-1 h-6 bg-emerald-600 rounded-full"></div>
+                            <h2 className="text-lg font-semibold text-gray-800">Input Stok Fisik</h2>
                         </div>
-                    )}
-                </div>
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-gray-600 text-sm mb-1">Nama Barang</label>
+                                <input type="text" className="w-full px-4 py-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-800" value={currentProduct.name} readOnly />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-gray-600 text-sm mb-1">Size</label>
+                                    <input type="text" className="w-full px-4 py-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-800" value={currentProduct.size} readOnly />
+                                </div>
+                                <div>
+                                    <label className="block text-gray-600 text-sm mb-1">Stok Sistem</label>
+                                    <input type="text" className="w-full px-4 py-2 rounded-lg bg-gray-50 border border-gray-200 text-gray-800" value={currentProduct.stock_system} readOnly />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-gray-700 text-sm font-medium mb-1">Stok Fisik <span className="text-red-500">*</span></label>
+                                <input type="number" className="w-full px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" value={physicalStock} onChange={(e) => setPhysicalStock(e.target.value)} placeholder="Masukkan jumlah stok fisik" autoFocus />
+                            </div>
+                            <div>
+                                <label className="block text-gray-600 text-sm mb-1">Catatan (opsional)</label>
+                                <textarea className="w-full px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" rows="2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Barang rusak, hilang, pindah rak..." />
+                            </div>
+                            <div className="flex gap-3 pt-2">
+                                <button onClick={saveScan} disabled={loading} className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                                    {loading ? 'Menyimpan...' : 'Simpan'}
+                                </button>
+                                <button onClick={closeForm} className="px-4 py-2 border border-gray-300 text-gray-600 rounded-lg hover:bg-gray-50 transition">
+                                    Batal
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Recent Scans */}
+                {!showForm && recentScans.length > 0 && (
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                        <div className="flex items-center gap-2 mb-4">
+                            <div className="w-1 h-6 bg-purple-600 rounded-full"></div>
+                            <h2 className="text-lg font-semibold text-gray-800">Riwayat Scan</h2>
+                        </div>
+                        <div className="space-y-2">
+                            {recentScans.map(scan => (
+                                <div key={scan._id} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                                    <div>
+                                        <div className="font-medium text-gray-800">{scan.product?.name}</div>
+                                        <div className="text-sm text-gray-500">Stok fisik: {scan.stock_physical}</div>
+                                    </div>
+                                    {scan.note && (
+                                        <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded-full">
+                                            📝 {scan.note}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

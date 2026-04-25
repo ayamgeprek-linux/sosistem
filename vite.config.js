@@ -10,4 +10,12 @@ export default defineConfig({
         }),
         react(),
     ],
+    server: {
+        host: '0.0.0.0',
+        port: 5173,
+        hmr: {
+            host: '192.168.56.1', // Ganti dengan IP komputer kamu
+            port: 5173,
+        },
+    },
 });
